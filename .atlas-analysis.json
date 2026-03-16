@@ -1,0 +1,88 @@
+{
+  "projectType": "api-service",
+  "projectName": "REST API with Lumen",
+  "projectDescription": "A RESTful API boilerplate for the Lumen micro-framework featuring OAuth2 authentication, scope-based authorization, repository pattern, and Fractal transformers.",
+  "theme": "sequoia",
+  "primaryColor": "#040404",
+  "lightColor": "#888888",
+  "darkColor": "#cfcfcf",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart", "installation"]
+          },
+          {
+            "group": "Authentication",
+            "pages": ["authentication/overview", "authentication/obtaining-tokens", "authentication/scopes"]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/repository-pattern",
+              "concepts/fractal-transformers",
+              "concepts/authorization-policies",
+              "concepts/validation"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/creating-a-resource",
+              "guides/database-setup",
+              "guides/testing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": ["api-reference/access-token"]
+          },
+          {
+            "group": "Users",
+            "pages": [
+              "api-reference/users/list-users",
+              "api-reference/users/create-user",
+              "api-reference/users/get-user",
+              "api-reference/users/update-user",
+              "api-reference/users/delete-user"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "OAuth2 authentication via Laravel Passport",
+    "Scope-based authorization for fine-grained access control",
+    "Repository pattern for clean data access layer",
+    "Fractal transformers for consistent API response formatting",
+    "Pagination support out of the box",
+    "CORS support via barryvdh/laravel-cors",
+    "API rate limiting (60 requests/minute)",
+    "Database seeding with Model Factory for fake data",
+    "Event handling and mail support",
+    "Full endpoint and unit test coverage with PHPUnit"
+  ],
+  "publicApiSurface": [
+    "POST /accessToken",
+    "GET /users",
+    "POST /users",
+    "GET /users/{id}",
+    "PUT /users/{id}",
+    "DELETE /users/{id}",
+    "GET /users/me",
+    "POST /oauth/token",
+    "GET /oauth/clients",
+    "POST /oauth/clients",
+    "PUT /oauth/clients/{client_id}",
+    "DELETE /oauth/clients/{client_id}"
+  ]
+}
