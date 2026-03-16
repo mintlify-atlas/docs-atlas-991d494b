@@ -1,0 +1,227 @@
+---
+title: "List Users"
+description: "Retrieve a paginated list of users, with optional field-based filtering."
+---
+
+## Request
+
+**GET** `/users`
+
+**Required scope:** `users` or `users:list`
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token. Example: `Bearer eyJ0eXAiOiJKV1Qi...`
+</ParamField>
+
+### Query parameters
+
+<ParamField query="page" type="integer" default="1">
+  Page number to retrieve.
+</ParamField>
+
+<ParamField query="per_page" type="integer" default="15">
+  Number of results per page.
+</ParamField>
+
+<ParamField query="firstName" type="string">
+  Filter by first name.
+</ParamField>
+
+<ParamField query="lastName" type="string">
+  Filter by last name.
+</ParamField>
+
+<ParamField query="username" type="string">
+  Filter by username.
+</ParamField>
+
+<ParamField query="email" type="string">
+  Filter by email address.
+</ParamField>
+
+<ParamField query="city" type="string">
+  Filter by city. Use comma-separated values for an OR filter: `?city=London,Paris`
+</ParamField>
+
+<ParamField query="state" type="string">
+  Filter by state.
+</ParamField>
+
+<ParamField query="country" type="string">
+  Filter by country.
+</ParamField>
+
+<ParamField query="role" type="string">
+  Filter by role. One of `BASIC_USER` or `ADMIN_USER`.
+</ParamField>
+
+<Note>
+  Any user model field can be used as a query parameter for filtering. Comma-separated values perform an OR match: `?city=London,Paris` returns users in London **or** Paris.
+</Note>
+
+## Examples
+
+<CodeGroup>
+
+```bash Basic
+curl --request GET \
+  --url 'http://localhost/users?page=1&per_page=15' \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...'
+```
+
+```bash Filter by city and role
+curl --request GET \
+  --url 'http://localhost/users?city=New+York&role=BASIC_USER' \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...'
+```
+
+```bash OR filter (multiple cities)
+curl --request GET \
+  --url 'http://localhost/users?city=London,Paris' \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...'
+```
+
+</CodeGroup>
+
+## Response
+
+### 200 — Success
+
+<ResponseField name="data" type="object[]">
+  Array of user objects.
+
+  <Expandable title="User object properties">
+    <ResponseField name="id" type="string">
+      The user's UUID (public identifier).
+    </ResponseField>
+    <ResponseField name="firstName" type="string">
+      First name.
+    </ResponseField>
+    <ResponseField name="lastName" type="string">
+      Last name.
+    </ResponseField>
+    <ResponseField name="middleName" type="string">
+      Middle name.
+    </ResponseField>
+    <ResponseField name="username" type="string">
+      Username.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      Email address.
+    </ResponseField>
+    <ResponseField name="address" type="string">
+      Street address.
+    </ResponseField>
+    <ResponseField name="zipCode" type="string">
+      Postal/ZIP code.
+    </ResponseField>
+    <ResponseField name="city" type="string">
+      City.
+    </ResponseField>
+    <ResponseField name="state" type="string">
+      State or province.
+    </ResponseField>
+    <ResponseField name="country" type="string">
+      Country.
+    </ResponseField>
+    <ResponseField name="phone" type="string">
+      Phone number.
+    </ResponseField>
+    <ResponseField name="mobile" type="string">
+      Mobile number.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      User role: `BASIC_USER` or `ADMIN_USER`.
+    </ResponseField>
+    <ResponseField name="profileImage" type="string">
+      URL of the user's profile image.
+    </ResponseField>
+    <ResponseField name="createdAt" type="string">
+      ISO 8601 creation timestamp.
+    </ResponseField>
+    <ResponseField name="updatedAt" type="string">
+      ISO 8601 last-updated timestamp.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="meta" type="object">
+  Pagination metadata.
+
+  <Expandable title="meta properties">
+    <ResponseField name="pagination" type="object">
+      <Expandable title="pagination properties">
+        <ResponseField name="total" type="integer">
+          Total number of users matching the query.
+        </ResponseField>
+        <ResponseField name="count" type="integer">
+          Number of users in the current page.
+        </ResponseField>
+        <ResponseField name="per_page" type="integer">
+          Results per page.
+        </ResponseField>
+        <ResponseField name="current_page" type="integer">
+          Current page number.
+        </ResponseField>
+        <ResponseField name="total_pages" type="integer">
+          Total number of pages.
+        </ResponseField>
+        <ResponseField name="links" type="object">
+          Navigation links. May include `next` and/or `previous` URLs.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json 200
+{
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "firstName": "John",
+      "lastName": "Doe",
+      "middleName": "M",
+      "username": "johndoe",
+      "email": "john@example.com",
+      "address": "123 Main St",
+      "zipCode": "12345",
+      "city": "New York",
+      "state": "NY",
+      "country": "USA",
+      "phone": "+1-555-1234",
+      "mobile": "+1-555-5678",
+      "role": "BASIC_USER",
+      "profileImage": "https://example.com/image.jpg",
+      "createdAt": "2017-03-01 12:00:00",
+      "updatedAt": "2017-03-01 12:00:00"
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "total": 50,
+      "count": 15,
+      "per_page": 15,
+      "current_page": 1,
+      "total_pages": 4,
+      "links": {
+        "next": "http://localhost/users?page=2"
+      }
+    }
+  }
+}
+```
+
+### 401 — Unauthenticated
+
+```json 401
+{ "message": "Unauthenticated." }
+```
+
+### 403 — Forbidden
+
+```json 403
+{ "status": 403, "message": "Forbidden" }
+```

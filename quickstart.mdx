@@ -1,80 +1,150 @@
 ---
 title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+description: "Get a working REST API running locally in under five minutes."
 ---
 
-## Get started in three steps
+This guide walks you through cloning the project, configuring your environment, running migrations, and making your first authenticated API call.
 
-Get your documentation site running locally and make your first customization.
+<Info>
+  You need PHP 7.0+, Composer, and a running MySQL server before starting. See [Installation](/installation) for a full prerequisites checklist and Docker setup instructions.
+</Info>
 
-### Step 1: Set up your local environment
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/hasib32/rest-api-with-lumen.git
+    cd rest-api-with-lumen
+    ```
+  </Step>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Install dependencies">
+    ```bash
+    composer install
+    ```
+  </Step>
 
-### Step 2: Deploy your changes
+  <Step title="Configure your environment">
+    Copy the example environment file and update it with your local database credentials:
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    ```bash
+    cp .env.example .env
+    ```
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    Open `.env` and set your database connection details at minimum:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash .env
+    APP_KEY=your-random-32-character-key
 
-### Step 3: Go live
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=restapi
+    DB_USERNAME=your_db_user
+    DB_PASSWORD=your_db_password
+    ```
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    <Tip>
+      Generate a secure `APP_KEY` with: `openssl rand -base64 24`
+    </Tip>
+  </Step>
+
+  <Step title="Create the databases">
+    Create both the application and test databases in MySQL:
+
+    ```sql
+    CREATE DATABASE restapi;
+    CREATE DATABASE restapi_test;
+    ```
+  </Step>
+
+  <Step title="Run migrations and seed data">
+    ```bash
+    php artisan migrate --seed
+    ```
+
+    This creates all tables and populates the database with seed data, including an initial OAuth2 client.
+  </Step>
+
+  <Step title="Install Passport OAuth2 keys">
+    ```bash
+    php artisan passport:install
+    ```
+
+    This generates the encryption keys and creates the default OAuth2 clients used for token issuance.
+  </Step>
+
+  <Step title="Start the development server">
+    ```bash
+    php -S localhost:8000 -t public
+    ```
+
+    The API is now running at `http://localhost:8000`.
+  </Step>
+
+  <Step title="Make your first API call">
+    **1. Obtain an access token**
+
+    Send a `POST` request to `/accessToken` with your client credentials. Use the client ID and secret printed by `passport:install` in the previous step.
+
+    ```bash
+    curl -X POST http://localhost:8000/accessToken \
+      -H "Content-Type: application/json" \
+      -d '{
+        "grant_type": "client_credentials",
+        "client_id": "1",
+        "client_secret": "your-client-secret",
+        "scope": "users:list users:read users:create users:write users:delete"
+      }'
+    ```
+
+    The response includes a Bearer token:
+
+    ```json
+    {
+      "token_type": "Bearer",
+      "expires_in": 31536000,
+      "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9..."
+    }
+    ```
+
+    **2. Call a protected endpoint**
+
+    Use the `access_token` from the previous response as a Bearer token:
+
+    ```bash
+    curl http://localhost:8000/users \
+      -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9..."
+    ```
+
+    A successful response returns a paginated list of users:
+
+    ```json
+    {
+      "data": [
+        {
+          "id": "550e8400-e29b-41d4-a716-446655440000",
+          "name": "John Doe",
+          "email": "john@example.com",
+          "created_at": "2024-01-01T00:00:00+00:00"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "total": 1,
+          "count": 1,
+          "per_page": 15,
+          "current_page": 1,
+          "total_pages": 1
+        }
+      }
+    }
+    ```
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+- Use the `page` and `per_page` query parameters to paginate: `GET /users?page=2&per_page=10`
+- Include only the scopes your client needs when requesting a token
+- Run the test suite with `vendor/bin/phpunit` to verify everything is working
+- See [Installation](/installation) for Homestead and Docker setup options

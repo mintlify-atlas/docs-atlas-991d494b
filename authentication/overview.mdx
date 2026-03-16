@@ -1,0 +1,95 @@
+---
+title: "Authentication Overview"
+description: "Learn how OAuth2 password grant authentication works in the REST API with Lumen boilerplate."
+---
+
+This API uses [OAuth2](https://oauth.net/2/) password grant tokens via [Laravel Passport](https://laravel.com/docs/passport), integrated into Lumen through the [dusterio/lumen-passport](https://github.com/dusterio/lumen-passport) package. All protected endpoints require a valid Bearer token.
+
+## How it works
+
+The authentication flow follows the OAuth2 resource owner password credentials grant:
+
+```
+Client
+  │
+  ├─ POST /accessToken  ← credentials + scope
+  │       { grant_type, client_id, client_secret, username, password, scope }
+  │
+  ▼
+Lumen API
+  │
+  ├─ Validates credentials against oauth_clients + users tables
+  ├─ Enforces scope restrictions (see note below)
+  │
+  ▼
+Bearer Token (access_token)
+  │
+  ├─ Authenticated requests: Authorization: Bearer <access_token>
+  │
+  ▼
+Protected Endpoints
+  └─ /users, /users/{id}, etc.
+```
+
+<Note>
+  Use `POST /accessToken` — not `POST /oauth/token` — as the token endpoint. The custom `/accessToken` route enforces scope restrictions that the raw OAuth endpoint does not.
+</Note>
+
+## Bearer token usage
+
+Once you have a token, include it in the `Authorization` header of every request to a protected endpoint:
+
+```http
+GET /users HTTP/1.1
+Host: localhost
+Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...
+```
+
+Requests without a valid token or with insufficient scope return `401 Unauthorized` or `403 Forbidden`.
+
+## Key concepts
+
+<Columns cols={2}>
+  <Card title="Access tokens" icon="key">
+    Short-lived JWT tokens issued by Passport. Each token carries a set of scopes that determine which endpoints the bearer can access.
+  </Card>
+  <Card title="Scopes" icon="shield" href="/authentication/scopes">
+    Fine-grained permissions attached to a token. Routes enforce specific scopes via middleware (e.g., `scope:users,users:list`).
+  </Card>
+  <Card title="Password grant" icon="lock">
+    Clients exchange a username and password directly for a token. Suited for first-party applications where you control both the client and the resource server.
+  </Card>
+  <Card title="User roles" icon="user">
+    Two roles exist: `ADMIN_USER` and `BASIC_USER`. Admin users with non-basic scopes bypass per-resource policy checks.
+  </Card>
+</Columns>
+
+## Scope restrictions
+
+<Warning>
+  By default, Laravel Passport does not prevent a client from requesting any scope. This boilerplate overrides that behaviour: the `POST /accessToken` controller sets the default scope to `*` when none is provided, and the route middleware enforces that only tokens carrying the required scope can reach each endpoint.
+
+  Always request only the scopes your client actually needs.
+</Warning>
+
+## User roles and policies
+
+Two roles control access beyond scope checking:
+
+| Role | Constant | Description |
+|------|----------|-------------|
+| Admin | `ADMIN_USER` | Can bypass per-resource policy checks when the token does **not** carry the `basic` scope. |
+| Basic | `BASIC_USER` | Subject to all policy checks. Can only access their own resources. |
+
+Policy checks apply to show, update, and destroy operations. A basic user can only act on their own record (`currentUser->id === $user->id`).
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Obtaining tokens" icon="circle-play" href="/authentication/obtaining-tokens">
+    Step-by-step guide to installing Passport, creating OAuth clients, and requesting your first token.
+  </Card>
+  <Card title="OAuth2 scopes" icon="list" href="/authentication/scopes">
+    Full reference for all available scopes and how they map to API routes.
+  </Card>
+</Columns>

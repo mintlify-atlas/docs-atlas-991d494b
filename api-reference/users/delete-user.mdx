@@ -1,0 +1,75 @@
+---
+title: "Delete User"
+description: "Soft-delete a user account. The record is retained in the database with a deleted_at timestamp."
+---
+
+## Request
+
+**DELETE** `/users/{id}`
+
+**Required scope:** `users` or `users:delete`
+
+<Warning>
+  Non-admin users can only delete their own account. Attempting to delete another user's account without admin privileges returns a `403 Forbidden` response.
+</Warning>
+
+<Note>
+  This endpoint uses **soft deletes**. The user record is not permanently removed from the database; instead, a `deleted_at` timestamp is set. The user will no longer appear in list or lookup results.
+</Note>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token. Example: `Bearer eyJ0eXAiOiJKV1Qi...`
+</ParamField>
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the user to delete.
+</ParamField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request DELETE \
+  --url 'http://localhost/users/550e8400-e29b-41d4-a716-446655440000' \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...'
+```
+
+```javascript JavaScript
+const userId = '550e8400-e29b-41d4-a716-446655440000';
+const response = await fetch(`http://localhost/users/${userId}`, {
+  method: 'DELETE',
+  headers: { 'Authorization': 'Bearer eyJ0eXAiOiJKV1Qi...' },
+});
+// 204 No Content — no response body
+```
+
+</CodeGroup>
+
+## Response
+
+### 204 — No content
+
+The user was successfully deleted. The response body is empty.
+
+### 401 — Unauthenticated
+
+```json 401
+{ "message": "Unauthenticated." }
+```
+
+### 403 — Forbidden
+
+```json 403
+{ "status": 403, "message": "Forbidden" }
+```
+
+### 404 — Not found
+
+```json 404
+{ "status": 404, "message": "The user with id 550e8400-e29b-41d4-a716-446655440000 doesn't exist" }
+```

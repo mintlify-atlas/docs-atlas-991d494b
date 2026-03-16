@@ -1,97 +1,69 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "REST API with Lumen"
+description: "A production-ready RESTful API boilerplate for the Lumen micro-framework with OAuth2 authentication, scope-based authorization, and clean architecture."
 ---
 
-## Setting up
-
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get your API running in minutes with Composer and Laravel Homestead.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Authentication" icon="lock" href="/authentication/overview">
+    Secure your API with OAuth2 via Laravel Passport and granular scope control.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="API Reference" icon="code" href="/api-reference/access-token">
+    Full endpoint documentation with request/response schemas and examples.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Creating Resources" icon="plus" href="/guides/creating-a-resource">
+    Follow the step-by-step guide to add new resources to the boilerplate.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What is REST API with Lumen?
 
-Everything you need to create world-class documentation.
+REST API with Lumen is a boilerplate that gives you a production-ready foundation for building RESTful APIs on PHP 7+. It bundles together battle-tested patterns and libraries so you can focus on your business logic instead of plumbing.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+Built on [Lumen](https://lumen.laravel.com/) — Laravel's micro-framework — it is optimized for speed while providing all the tools you need: OAuth2 tokens, fine-grained scopes, a clean repository layer, and consistently structured JSON responses through Fractal transformers.
 
-## Need inspiration?
+## Key features
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="OAuth2 Authentication" icon="shield-check">
+    Issue and validate access tokens using Laravel Passport with password grant flow.
+  </Card>
+  <Card title="Scope-based Authorization" icon="key">
+    Protect every route with named scopes such as `users:read` and `users:write`.
+  </Card>
+  <Card title="Repository Pattern" icon="database">
+    Decouple data access from business logic with a typed repository interface.
+  </Card>
+  <Card title="Fractal Transformers" icon="arrows-left-right">
+    Serialize Eloquent models into consistent, versioning-friendly JSON structures.
+  </Card>
+  <Card title="Pagination" icon="table-list">
+    Built-in cursor pagination on every collection endpoint via `?page=` and `?per_page=`.
+  </Card>
+  <Card title="Rate Limiting" icon="gauge">
+    Throttle all authenticated routes to 60 requests per minute out of the box.
+  </Card>
+  <Card title="CORS Support" icon="globe">
+    Cross-origin requests handled by `barryvdh/laravel-cors` with no extra setup.
+  </Card>
+  <Card title="Full Test Coverage" icon="flask">
+    Endpoint and unit tests with PHPUnit and in-memory database migrations.
+  </Card>
+</CardGroup>
+
+## API at a glance
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| `POST` | `/accessToken` | — | Obtain an OAuth2 access token |
+| `GET` | `/users` | `users:list` | List all users (paginated) |
+| `POST` | `/users` | `users:create` | Create a new user |
+| `GET` | `/users/{id}` | `users:read` | Fetch a user by UUID |
+| `PUT` | `/users/{id}` | `users:write` | Update a user |
+| `DELETE` | `/users/{id}` | `users:delete` | Delete a user |
+
+<Note>
+  All user routes except `POST /accessToken` require a valid Bearer token. See [Authentication](/authentication/overview) for details.
+</Note>

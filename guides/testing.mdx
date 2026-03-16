@@ -1,0 +1,252 @@
+---
+title: "Testing"
+description: "Understand the test structure, authenticate requests in tests, and write endpoint and repository tests for your Lumen REST API."
+---
+
+The project ships with a PHPUnit test suite organized into two directories. Tests use a dedicated MySQL database so they never touch your development data.
+
+## Test structure
+
+```
+tests/
+├── Endpoints/          # HTTP-level tests for each controller
+│   └── UsersTest.php
+└── Repositories/       # Unit tests for repository query methods
+```
+
+**Endpoint tests** make real HTTP calls through the Lumen application stack (routing, middleware, controller, repository, database). They assert on HTTP status codes and JSON response bodies.
+
+**Repository tests** call repository methods directly and assert on the returned Eloquent models or collections. They are faster than endpoint tests because they skip the HTTP layer.
+
+## Test database
+
+Tests use a separate database configured via `phpunit.xml`:
+
+```xml phpunit.xml
+<env name="DB_DATABASE" value="restapi_test"/>
+```
+
+This prevents test runs from modifying your development data. See [Database Setup](/guides/database-setup) for instructions on creating the `restapi_test` database.
+
+## DatabaseMigrations trait
+
+Every test class uses the `DatabaseMigrations` trait:
+
+```php
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+
+class UsersTest extends \TestCase
+{
+    use DatabaseMigrations;
+}
+```
+
+Before each test method, this trait:
+
+1. Drops all tables in the test database
+2. Runs all migrations from scratch
+3. After the test, rolls back the schema
+
+This guarantees a clean, isolated database state for every test regardless of execution order.
+
+<Warning>
+  Because the schema is rebuilt on every test, `php artisan passport:install` is not automatically re-run. Authenticate in tests using `actingAs` with a mock token (shown below) rather than real Passport tokens.
+</Warning>
+
+## Authenticating in tests
+
+Endpoints are protected by OAuth middleware. In tests, bypass real token issuance by creating a user with `factory`, attaching a mock `Token` object, and calling `actingAs`:
+
+```php
+use App\Models\User;
+use Laravel\Passport\Token;
+
+$user = factory(User::class)->create();
+$user->withAccessToken(new Token(['scopes' => ['*']]));
+$this->actingAs($user);
+```
+
+- `factory(User::class)->create()` persists a user to the test database.
+- `new Token(['scopes' => ['*']])` creates a mock token granting all scopes.
+- `actingAs($user)` tells Lumen to treat this user as the authenticated principal for subsequent requests.
+
+### Testing scope restrictions
+
+To test that a route rejects tokens with insufficient scopes, pass only the specific scope the token should have:
+
+```php
+$user->withAccessToken(new Token(['scopes' => ['users:read']]));
+$this->actingAs($user);
+
+// This route requires 'users:write' — expect 403
+$this->call('PUT', '/users/1', ['firstName' => 'Updated']);
+$this->assertResponseStatus(403);
+```
+
+## Running the tests
+
+```bash
+vendor/bin/phpunit
+```
+
+Or using the full path:
+
+```bash
+php vendor/bin/phpunit
+```
+
+To run only a specific test file:
+
+```bash
+vendor/bin/phpunit tests/Endpoints/UsersTest.php
+```
+
+To run a single test method:
+
+```bash
+vendor/bin/phpunit --filter testGettingAllUsers
+```
+
+## Example: UsersTest.php
+
+The following tests are representative of the patterns used throughout the suite.
+
+<Tabs>
+  <Tab title="List">
+    ```php
+    public function testGettingAllUsers()
+    {
+        // Unauthenticated request returns 401
+        $this->call('GET', '/users');
+        $this->assertResponseStatus(401);
+
+        $user = factory(User::class)->create();
+        $user->withAccessToken(new Token(['scopes' => ['*']]));
+        $this->actingAs($user);
+
+        // Authenticated request returns 200 with the user's email in the body
+        $this->call('GET', '/users');
+        $this->assertResponseOk();
+        $this->seeJson(['email' => $user->email]);
+    }
+    ```
+  </Tab>
+  <Tab title="Create">
+    ```php
+    public function testCreatingUser()
+    {
+        // Unauthenticated request returns 401
+        $this->call('POST', '/users', []);
+        $this->assertResponseStatus(401);
+
+        $user = factory(User::class)->make(); // make() does not persist
+        $user->withAccessToken(new Token(['scopes' => ['*']]));
+        $this->actingAs($user);
+
+        // Missing required fields returns 400
+        $this->call('POST', '/users', []);
+        $this->assertResponseStatus(400);
+
+        // Valid payload returns 201
+        $this->call('POST', '/users', [
+            'email'     => 'test@test.com',
+            'firstName' => 'first',
+            'lastName'  => 'last',
+        ]);
+        $this->assertResponseStatus(201);
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  Use `factory()->create()` when the record must exist in the database before the request (e.g., for show/update/delete tests). Use `factory()->make()` when you only need a model instance to act as the authenticated user without persisting it.
+</Note>
+
+## Writing tests for a new resource
+
+To write tests for a resource such as `messages`, create `tests/Endpoints/MessagesTest.php`:
+
+```php tests/Endpoints/MessagesTest.php
+<?php
+
+use App\Models\Message;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Laravel\Passport\Token;
+
+class MessagesTest extends \TestCase
+{
+    use DatabaseMigrations;
+
+    private function authenticatedUser(array $scopes = ['*']): User
+    {
+        $user = factory(User::class)->create();
+        $user->withAccessToken(new Token(['scopes' => $scopes]));
+        $this->actingAs($user);
+        return $user;
+    }
+
+    public function testListingMessagesRequiresAuthentication()
+    {
+        $this->call('GET', '/messages');
+        $this->assertResponseStatus(401);
+    }
+
+    public function testListingMessages()
+    {
+        $user = $this->authenticatedUser();
+        factory(Message::class)->create(['userId' => $user->id]);
+
+        $this->call('GET', '/messages');
+        $this->assertResponseOk();
+    }
+
+    public function testCreatingMessageValidatesInput()
+    {
+        $this->authenticatedUser();
+
+        // Missing all required fields
+        $this->call('POST', '/messages', []);
+        $this->assertResponseStatus(400);
+    }
+
+    public function testCreatingMessage()
+    {
+        $user = $this->authenticatedUser();
+
+        $this->call('POST', '/messages', [
+            'userId'  => $user->id,
+            'subject' => 'Hello',
+            'message' => 'World',
+        ]);
+        $this->assertResponseStatus(201);
+    }
+
+    public function testDeletingAnotherUsersMessageIsForbidden()
+    {
+        $owner   = factory(User::class)->create();
+        $message = factory(Message::class)->create(['userId' => $owner->id]);
+
+        // Authenticate as a different user
+        $this->authenticatedUser();
+
+        $this->call('DELETE', "/messages/{$message->uid}");
+        $this->assertResponseStatus(403);
+    }
+}
+```
+
+<Tip>
+  Extract repeated authentication setup into a private helper method (as shown above with `authenticatedUser`) to keep individual test methods focused on a single behavior.
+</Tip>
+
+## Assertion reference
+
+| Method | Description |
+|---|---|
+| `$this->assertResponseOk()` | Asserts HTTP 200 |
+| `$this->assertResponseStatus(int $code)` | Asserts a specific HTTP status code |
+| `$this->seeJson(array $data)` | Asserts the response body contains the given key/value pairs |
+| `$this->seeInDatabase(string $table, array $data)` | Asserts a row exists in the test database |
+| `$this->notSeeInDatabase(string $table, array $data)` | Asserts a row does not exist in the test database |

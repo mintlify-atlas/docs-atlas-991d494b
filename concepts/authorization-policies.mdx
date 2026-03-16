@@ -1,0 +1,224 @@
+---
+title: "Authorization Policies"
+description: "How Lumen policies control who can view, update, or delete resources in this API."
+---
+
+Laravel-style policies are classes that group authorization logic for a single model. In this boilerplate, policies are registered in `AuthServiceProvider` and invoked from controllers using `$this->authorize()`. This keeps authorization rules out of controllers and in one testable location per resource.
+
+## UserPolicy
+
+`app/Policies/UserPolicy.php` governs all user-scoped actions:
+
+```php
+class UserPolicy
+{
+    public function before(User $currentUser)
+    {
+        if ($currentUser->isAdmin() && (!$currentUser->tokenCan('basic') || $currentUser->tokenCan('undefined'))) {
+            return true;
+        }
+    }
+
+    public function show(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+
+    public function update(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+
+    public function destroy(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+}
+```
+
+### Method breakdown
+
+<AccordionGroup>
+  <Accordion title="before — admin bypass">
+    `before` is called by the policy gate before any other method. If it returns `true`, the requested action is allowed immediately without evaluating `show`, `update`, or `destroy`.
+
+    The condition grants bypass when the authenticated user:
+    1. Has the `ADMIN_USER` role (`isAdmin()` returns `true`), **and**
+    2. Is **not** using a token scoped to `basic` only (i.e., they hold a full-privilege or elevated token).
+
+    ```php
+    public function before(User $currentUser)
+    {
+        if ($currentUser->isAdmin() && (!$currentUser->tokenCan('basic') || $currentUser->tokenCan('undefined'))) {
+            return true;
+        }
+    }
+    ```
+
+    <Warning>
+    Returning `null` (no explicit return) from `before` does **not** deny access — it falls through to the specific policy method. Only returning `false` would deny unconditionally.
+    </Warning>
+  </Accordion>
+
+  <Accordion title="show — view a user profile">
+    A non-admin user may only view their own profile.
+
+    ```php
+    public function show(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="update — modify a user record">
+    A non-admin user may only update their own record.
+
+    ```php
+    public function update(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="destroy — delete a user">
+    A non-admin user may only delete their own account.
+
+    ```php
+    public function destroy(User $currentUser, User $user)
+    {
+        return $currentUser->id === $user->id;
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Admin vs. basic user behavior
+
+| Action | Admin (full token) | Admin (basic token) | Basic user |
+|--------|--------------------|---------------------|------------|
+| View any user | Allowed | Denied (falls through to `show`) | Own profile only |
+| Update any user | Allowed | Denied | Own record only |
+| Delete any user | Allowed | Denied | Own account only |
+
+<Info>
+An admin authenticated with a `basic`-scoped token is treated like a regular user by the policy. Token scopes are set at token creation time and control the privilege level independently of the user role.
+</Info>
+
+## Registering policies
+
+Policies must be mapped to their models in `app/Providers/AuthServiceProvider.php`:
+
+```php
+protected $policies = [
+    User::class => UserPolicy::class,
+];
+```
+
+To register a policy for a new model:
+
+```php
+protected $policies = [
+    User::class => UserPolicy::class,
+    Post::class => PostPolicy::class,  // add your new policy here
+];
+```
+
+## Calling policies in controllers
+
+Controllers call `$this->authorize()` before acting on the target resource. The first argument is the policy method name; the second is the model instance being acted upon.
+
+```php
+public function show($id)
+{
+    $user = $this->userRepository->findOne($id);
+
+    if (!$user) {
+        return $this->sendNotFoundResponse('User not found.');
+    }
+
+    $this->authorize('show', $user);
+
+    return $this->respondWithItem($user, new UserTransformer());
+}
+
+public function update(Request $request, $id)
+{
+    $user = $this->userRepository->findOne($id);
+
+    if (!$user) {
+        return $this->sendNotFoundResponse('User not found.');
+    }
+
+    $this->authorize('update', $user);
+
+    // proceed with update ...
+}
+
+public function destroy($id)
+{
+    $user = $this->userRepository->findOne($id);
+
+    if (!$user) {
+        return $this->sendNotFoundResponse('User not found.');
+    }
+
+    $this->authorize('destroy', $user);
+
+    $this->userRepository->delete($user);
+    return $this->sendCustomResponse(204, 'Deleted successfully.');
+}
+```
+
+When authorization fails, Lumen throws an `AuthorizationException` which is caught and converted into a `403 Forbidden` response by the error handler. You can also return a 403 manually using the response helper:
+
+```php
+return $this->sendForbiddenResponse();
+```
+
+## Adding a policy for a new resource
+
+<Steps>
+  <Step title="Create the policy class">
+    ```php
+    // app/Policies/PostPolicy.php
+    namespace App\Policies;
+
+    use App\Models\Post;
+    use App\Models\User;
+
+    class PostPolicy
+    {
+        public function before(User $currentUser)
+        {
+            if ($currentUser->isAdmin()) {
+                return true;
+            }
+        }
+
+        public function update(User $currentUser, Post $post)
+        {
+            return $currentUser->id === $post->user_id;
+        }
+
+        public function destroy(User $currentUser, Post $post)
+        {
+            return $currentUser->id === $post->user_id;
+        }
+    }
+    ```
+  </Step>
+  <Step title="Register the policy">
+    Add it to the `$policies` array in `AuthServiceProvider`.
+
+    ```php
+    Post::class => PostPolicy::class,
+    ```
+  </Step>
+  <Step title="Call authorize in the controller">
+    ```php
+    $this->authorize('update', $post);
+    ```
+  </Step>
+</Steps>

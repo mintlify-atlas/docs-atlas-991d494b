@@ -1,0 +1,433 @@
+---
+title: "Creating a New Resource"
+description: "Step-by-step guide to adding a fully functional REST resource to your Lumen API, using a messages resource as the example."
+---
+
+This guide walks through every file you need to create or update when adding a new resource to the API. The example below builds a `messages` resource from scratch, but the same pattern applies to any resource you add.
+
+<Note>
+  Each step maps to a distinct layer of the application: routing, model, persistence, transformation, authorization, and HTTP handling. Follow them in order — later steps depend on earlier ones.
+</Note>
+
+## Overview
+
+Adding a resource requires touching eight areas of the codebase:
+
+<Columns cols={2}>
+  <Card title="Route" icon="route">
+    Register the five standard REST endpoints in `routes/web.php`.
+  </Card>
+  <Card title="Model" icon="database">
+    Create an Eloquent model in `App/Models/`.
+  </Card>
+  <Card title="Migration" icon="table">
+    Define the schema and run the migration.
+  </Card>
+  <Card title="Repository" icon="code">
+    Create an interface and an Eloquent implementation.
+  </Card>
+  <Card title="Service provider" icon="plug">
+    Bind the interface to its implementation.
+  </Card>
+  <Card title="Transformer" icon="arrows-left-right">
+    Control the JSON shape of the response.
+  </Card>
+  <Card title="Policy" icon="shield">
+    Define per-record authorization rules.
+  </Card>
+  <Card title="Controller" icon="terminal">
+    Wire everything together and handle HTTP requests.
+  </Card>
+</Columns>
+
+## Steps
+
+<Steps>
+  <Step title="Register routes">
+    Open `routes/web.php` and add the five standard REST endpoints for your resource. Apply OAuth scopes on each route to control which tokens can access it.
+
+    ```php routes/web.php
+    $route->post('messages', [
+        'uses'       => 'MessageController@store',
+        'middleware' => 'scope:messages,messages:create'
+    ]);
+    $route->get('messages', [
+        'uses'       => 'MessageController@index',
+        'middleware' => 'scope:messages,messages:list'
+    ]);
+    $route->get('messages/{id}', [
+        'uses'       => 'MessageController@show',
+        'middleware' => 'scope:messages,messages:read'
+    ]);
+    $route->put('messages/{id}', [
+        'uses'       => 'MessageController@update',
+        'middleware' => 'scope:messages,messages:write'
+    ]);
+    $route->delete('messages/{id}', [
+        'uses'       => 'MessageController@destroy',
+        'middleware' => 'scope:messages,messages:delete'
+    ]);
+    ```
+
+    <Tip>
+      Use a coarser scope (e.g., `messages`) as the first option in the comma-separated list so that tokens with broad access can also reach the endpoint. Fine-grained scopes (e.g., `messages:create`) come after.
+    </Tip>
+  </Step>
+
+  <Step title="Create the Eloquent model">
+    Create `App/Models/Message.php`. Declare the table name and the `$fillable` columns to allow mass assignment.
+
+    ```php App/Models/Message.php
+    <?php
+    namespace App\Models;
+
+    use Illuminate\Database\Eloquent\Model;
+
+    class Message extends Model
+    {
+        protected $table    = 'messages';
+        protected $fillable = ['uid', 'userId', 'subject', 'message'];
+    }
+    ```
+
+    <Tip>
+      Always include `uid` in `$fillable`. The base repository generates a UUID and stores it in this column — it is the external identifier exposed to API consumers instead of the auto-increment primary key.
+    </Tip>
+  </Step>
+
+  <Step title="Generate and write the migration">
+    Generate a migration file with Artisan, then fill in the schema.
+
+    ```bash
+    php artisan make:migration create_messages_table --create=messages
+    ```
+
+    Open the generated file in `database/migrations/` and add your columns:
+
+    ```php database/migrations/xxxx_xx_xx_create_messages_table.php
+    <?php
+
+    use Illuminate\Database\Migrations\Migration;
+    use Illuminate\Database\Schema\Blueprint;
+    use Illuminate\Support\Facades\Schema;
+
+    class CreateMessagesTable extends Migration
+    {
+        public function up()
+        {
+            Schema::create('messages', function (Blueprint $table) {
+                $table->increments('id');
+                $table->string('uid', 36)->unique();
+                $table->integer('userId')->unsigned();
+                $table->string('subject')->nullable();
+                $table->longText('message');
+                $table->timestamps();
+
+                $table->foreign('userId')
+                    ->references('id')->on('users')
+                    ->onDelete('cascade')
+                    ->onUpdate('cascade');
+            });
+        }
+
+        public function down()
+        {
+            Schema::dropIfExists('messages');
+        }
+    }
+    ```
+
+    Run the migration:
+
+    ```bash
+    php artisan migrate
+    ```
+
+    <Note>
+      The `uid` column (36-character string) holds a UUID. The `id` column is only used internally for foreign key relationships — it is never returned in API responses.
+    </Note>
+  </Step>
+
+  <Step title="Create the repository interface">
+    Create `App/Repositories/Contracts/MessageRepository.php`. For most resources the interface body is empty — it inherits all standard CRUD methods from `BaseRepository`.
+
+    ```php App/Repositories/Contracts/MessageRepository.php
+    <?php
+    namespace App\Repositories\Contracts;
+
+    interface MessageRepository extends BaseRepository {}
+    ```
+
+    If your resource needs custom query methods (e.g., `findByUserId`), declare them here so the controller depends on the interface rather than a concrete class.
+  </Step>
+
+  <Step title="Create the Eloquent repository implementation">
+    Create `App/Repositories/EloquentMessageRepository.php`. Set `$modelName` to the model class — the abstract base class uses it to instantiate the model.
+
+    ```php App/Repositories/EloquentMessageRepository.php
+    <?php
+    namespace App\Repositories;
+
+    use App\Models\Message;
+    use App\Repositories\Contracts\MessageRepository;
+
+    class EloquentMessageRepository extends AbstractEloquentRepository
+        implements MessageRepository
+    {
+        protected $modelName = Message::class;
+    }
+    ```
+  </Step>
+
+  <Step title="Bind the repository in the service provider">
+    Open `App/Providers/RepositoriesServiceProvider.php` and add a binding so Laravel's IoC container injects the correct implementation when a controller type-hints the interface.
+
+    ```php App/Providers/RepositoriesServiceProvider.php
+    use App\Models\Message;
+    use App\Repositories\Contracts\MessageRepository;
+    use App\Repositories\EloquentMessageRepository;
+
+    // Inside the register() method:
+    $this->app->bind(MessageRepository::class, function () {
+        return new EloquentMessageRepository(new Message());
+    });
+    ```
+  </Step>
+
+  <Step title="Create the transformer">
+    Create `App/Transformers/MessageTransformer.php`. The transformer maps the Eloquent model to the exact JSON shape returned to clients. Use `uid` as the external `id` — never expose the database primary key.
+
+    ```php App/Transformers/MessageTransformer.php
+    <?php
+    namespace App\Transformers;
+
+    use App\Models\Message;
+    use League\Fractal\TransformerAbstract;
+
+    class MessageTransformer extends TransformerAbstract
+    {
+        public function transform(Message $message)
+        {
+            return [
+                'id'        => $message->uid,
+                'userId'    => $message->userId,
+                'subject'   => $message->subject,
+                'message'   => $message->message,
+                'createdAt' => (string) $message->created_at,
+                'updatedAt' => (string) $message->updated_at,
+            ];
+        }
+    }
+    ```
+
+    <Tip>
+      Cast `created_at` and `updated_at` to strings here. Fractal does not automatically serialize Carbon instances.
+    </Tip>
+  </Step>
+
+  <Step title="Create the policy and register scopes">
+    **Create the policy** at `App/Policies/MessagePolicy.php`. The `before` method grants admins full access as long as they are not using a `basic`-scoped token.
+
+    ```php App/Policies/MessagePolicy.php
+    <?php
+    namespace App\Policies;
+
+    use App\Models\Message;
+    use App\Models\User;
+
+    class MessagePolicy
+    {
+        public function before(User $currentUser)
+        {
+            if ($currentUser->isAdmin() &&
+                (!$currentUser->tokenCan('basic') || $currentUser->tokenCan('undefined'))) {
+                return true;
+            }
+        }
+
+        public function show(User $currentUser, Message $message)
+        {
+            return $currentUser->id === $message->userId;
+        }
+
+        public function update(User $currentUser, Message $message)
+        {
+            return $currentUser->id === $message->userId;
+        }
+
+        public function destroy(User $currentUser, Message $message)
+        {
+            return $currentUser->id === $message->userId;
+        }
+    }
+    ```
+
+    **Register the policy** in `App/Providers/AuthServiceProvider.php`:
+
+    ```php App/Providers/AuthServiceProvider.php
+    use App\Models\Message;
+    use App\Policies\MessagePolicy;
+
+    Gate::policy(Message::class, MessagePolicy::class);
+    ```
+
+    **Add the scopes** to the `Passport::tokensCan` call (also in `AuthServiceProvider`):
+
+    ```php
+    Passport::tokensCan([
+        // ... existing scopes ...
+        'messages'        => 'Messages scope',
+        'messages:list'   => 'Messages scope for listing records',
+        'messages:read'   => 'Messages scope for reading records',
+        'messages:write'  => 'Messages scope for writing records',
+        'messages:create' => 'Messages scope for creating records',
+        'messages:delete' => 'Messages scope for deleting records',
+    ]);
+    ```
+
+    <Warning>
+      Scopes must be registered in `Passport::tokensCan` before issuing any tokens that use them. Tokens issued before a scope is registered will not include it.
+    </Warning>
+  </Step>
+
+  <Step title="Create the controller">
+    Create `App/Http/Controllers/MessageController.php`. The controller receives the repository and transformer via constructor injection, then delegates to base-class helpers for response formatting.
+
+    ```php App/Http/Controllers/MessageController.php
+    <?php
+    namespace App\Http\Controllers;
+
+    use App\Models\Message;
+    use App\Repositories\Contracts\MessageRepository;
+    use App\Transformers\MessageTransformer;
+    use Illuminate\Http\Request;
+
+    class MessageController extends Controller
+    {
+        private $messageRepository;
+        private $messageTransformer;
+
+        public function __construct(
+            MessageRepository $messageRepository,
+            MessageTransformer $messageTransformer
+        ) {
+            $this->messageRepository  = $messageRepository;
+            $this->messageTransformer = $messageTransformer;
+            parent::__construct();
+        }
+
+        public function index(Request $request)
+        {
+            $messages = $this->messageRepository->findBy($request->all());
+            return $this->respondWithCollection($messages, $this->messageTransformer);
+        }
+
+        public function show($id)
+        {
+            $message = $this->messageRepository->findOne($id);
+            if (!$message instanceof Message) {
+                return $this->sendNotFoundResponse("The message with id {$id} doesn't exist");
+            }
+            $this->authorize('show', $message);
+            return $this->respondWithItem($message, $this->messageTransformer);
+        }
+
+        public function store(Request $request)
+        {
+            $validatorResponse = $this->validateRequest(
+                $request,
+                $this->storeRequestValidationRules($request)
+            );
+            if ($validatorResponse !== true) {
+                return $this->sendInvalidFieldResponse($validatorResponse);
+            }
+            $message = $this->messageRepository->save($request->all());
+            if (!$message instanceof Message) {
+                return $this->sendCustomResponse(500, 'Error occurred on creating Message');
+            }
+            return $this->setStatusCode(201)->respondWithItem($message, $this->messageTransformer);
+        }
+
+        public function update(Request $request, $id)
+        {
+            $validatorResponse = $this->validateRequest(
+                $request,
+                $this->updateRequestValidationRules($request)
+            );
+            if ($validatorResponse !== true) {
+                return $this->sendInvalidFieldResponse($validatorResponse);
+            }
+            $message = $this->messageRepository->findOne($id);
+            if (!$message instanceof Message) {
+                return $this->sendNotFoundResponse("The message with id {$id} doesn't exist");
+            }
+            $this->authorize('update', $message);
+            $message = $this->messageRepository->update($message, $request->all());
+            return $this->respondWithItem($message, $this->messageTransformer);
+        }
+
+        public function destroy($id)
+        {
+            $message = $this->messageRepository->findOne($id);
+            if (!$message instanceof Message) {
+                return $this->sendNotFoundResponse("The message with id {$id} doesn't exist");
+            }
+            $this->authorize('destroy', $message);
+            $this->messageRepository->delete($message);
+            return response()->json(null, 204);
+        }
+
+        private function storeRequestValidationRules(Request $request)
+        {
+            return [
+                'userId'  => 'required|exists:users,id',
+                'subject' => 'required',
+                'message' => 'required',
+            ];
+        }
+
+        private function updateRequestValidationRules(Request $request)
+        {
+            return ['subject' => '', 'message' => ''];
+        }
+    }
+    ```
+
+    <Note>
+      `respondWithCollection`, `respondWithItem`, `sendNotFoundResponse`, `sendInvalidFieldResponse`, and `sendCustomResponse` are all provided by the base `Controller` class. You do not need to implement them.
+    </Note>
+  </Step>
+</Steps>
+
+## Naming conventions
+
+| Layer | Naming pattern | Example |
+|---|---|---|
+| Model | `PascalCase` singular | `Message` |
+| Table | `snake_case` plural | `messages` |
+| Controller | `PascalCase` + `Controller` | `MessageController` |
+| Repository interface | `PascalCase` + `Repository` | `MessageRepository` |
+| Eloquent repository | `Eloquent` + `PascalCase` + `Repository` | `EloquentMessageRepository` |
+| Transformer | `PascalCase` + `Transformer` | `MessageTransformer` |
+| Policy | `PascalCase` + `Policy` | `MessagePolicy` |
+| OAuth scope prefix | `resource` or `resource:action` | `messages`, `messages:create` |
+
+## Adding custom repository methods
+
+When `findBy` and `findOne` are not enough (for example, to query messages by `userId`), declare the method in the interface and implement it in the Eloquent class:
+
+```php App/Repositories/Contracts/MessageRepository.php
+interface MessageRepository extends BaseRepository
+{
+    public function findByUserId(int $userId): Collection;
+}
+```
+
+```php App/Repositories/EloquentMessageRepository.php
+public function findByUserId(int $userId): Collection
+{
+    return $this->model->where('userId', $userId)->get();
+}
+```
+
+Because the controller depends on the interface, the concrete implementation can be swapped out in tests without changing any controller code.

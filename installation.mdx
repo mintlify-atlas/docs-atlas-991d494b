@@ -1,0 +1,260 @@
+---
+title: "Installation"
+description: "Full installation guide covering prerequisites, environment configuration, database setup, and Docker or Homestead options."
+---
+
+## Prerequisites
+
+Before installing, make sure your system has the following:
+
+| Requirement | Version |
+|-------------|----------|
+| PHP | 7.0 or higher |
+| Composer | Latest stable |
+| MySQL | 5.7 or higher |
+| Git | Any recent version |
+
+<Note>
+  PHP extensions required by Lumen: `openssl`, `pdo`, `mbstring`, `tokenizer`. These are enabled by default in most PHP installations.
+</Note>
+
+## Installation options
+
+Choose the setup method that fits your workflow:
+
+<Columns cols={2}>
+  <Card title="Local PHP" icon="terminal">
+    Install directly on your machine using PHP's built-in server. Requires PHP 7+ and MySQL installed locally.
+  </Card>
+  <Card title="Docker" icon="container">
+    Use the included `docker-compose.yml` to spin up the app, MySQL, and Redis without installing anything locally.
+  </Card>
+  <Card title="Laravel Homestead" icon="box">
+    Run the project inside a pre-configured Vagrant VM with all dependencies included.
+  </Card>
+</Columns>
+
+---
+
+## Option 1: Local installation
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/hasib32/rest-api-with-lumen.git
+    cd rest-api-with-lumen
+    ```
+  </Step>
+
+  <Step title="Install Composer dependencies">
+    ```bash
+    composer install
+    ```
+  </Step>
+
+  <Step title="Configure the environment">
+    ```bash
+    cp .env.example .env
+    ```
+
+    Edit `.env` with your values. All available variables are documented in the [Environment variables](#environment-variables) section below.
+  </Step>
+
+  <Step title="Create MySQL databases">
+    Connect to MySQL and create the application and test databases:
+
+    ```sql
+    CREATE DATABASE restapi;
+    CREATE DATABASE restapi_test;
+    ```
+  </Step>
+
+  <Step title="Run migrations and seed">
+    ```bash
+    php artisan migrate --seed
+    ```
+  </Step>
+
+  <Step title="Install Passport">
+    ```bash
+    php artisan passport:install
+    ```
+
+    Save the client ID and secret that are printed — you'll need them to request access tokens.
+  </Step>
+
+  <Step title="Start the server">
+    ```bash
+    php -S localhost:8000 -t public
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Option 2: Docker
+
+The repository includes a `docker-compose.yml` that sets up the application alongside MySQL and Redis containers.
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/hasib32/rest-api-with-lumen.git
+    cd rest-api-with-lumen
+    ```
+  </Step>
+
+  <Step title="Configure the environment">
+    ```bash
+    cp .env.example .env
+    ```
+
+    Update the `.env` file. The Redis host should match the Docker service name:
+
+    ```bash .env
+    REDIS_HOST=restapi-redis
+    DB_HOST=127.0.0.1
+    ```
+  </Step>
+
+  <Step title="Start Docker containers">
+    ```bash
+    docker-compose up -d
+    ```
+  </Step>
+
+  <Step title="Run migrations and install Passport">
+    ```bash
+    docker-compose exec app php artisan migrate --seed
+    docker-compose exec app php artisan passport:install
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Option 3: Laravel Homestead
+
+[Laravel Homestead](https://laravel.com/docs/homestead) is a pre-packaged Vagrant box that includes PHP, MySQL, Redis, and everything else you need.
+
+<Steps>
+  <Step title="Install Vagrant and VirtualBox">
+    Download and install [Vagrant](https://www.vagrantup.com/) and [VirtualBox](https://www.virtualbox.org/) for your operating system.
+  </Step>
+
+  <Step title="Install the Homestead box">
+    ```bash
+    vagrant box add laravel/homestead
+    ```
+  </Step>
+
+  <Step title="Clone and configure Homestead">
+    ```bash
+    git clone https://github.com/laravel/homestead.git ~/Homestead
+    cd ~/Homestead
+    bash init.sh
+    ```
+
+    Edit `Homestead.yaml` to map your project folder:
+
+    ```yaml
+    folders:
+      - map: ~/rest-api-with-lumen
+        to: /home/vagrant/rest-api-with-lumen
+
+    sites:
+      - map: restapi.test
+        to: /home/vagrant/rest-api-with-lumen/public
+    ```
+  </Step>
+
+  <Step title="Start the VM">
+    ```bash
+    vagrant up
+    vagrant ssh
+    ```
+  </Step>
+
+  <Step title="Run setup inside the VM">
+    ```bash
+    cd /home/vagrant/rest-api-with-lumen
+    composer install
+    cp .env.example .env
+    php artisan migrate --seed
+    php artisan passport:install
+    ```
+
+    The default Homestead database credentials are:
+
+    ```bash .env
+    DB_USERNAME=homestead
+    DB_PASSWORD=secret
+    ```
+  </Step>
+</Steps>
+
+---
+
+## Environment variables
+
+All configuration is done through the `.env` file. Copy `.env.example` as a starting point.
+
+### Application
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `APP_ENV` | `local` | Application environment (`local`, `production`, `testing`). |
+| `APP_DEBUG` | `true` | Enable detailed error output. Set to `false` in production. |
+| `APP_KEY` | — | 32-character random string used for encryption. **Required.** |
+| `APP_TIMEZONE` | `UTC` | Default timezone for date/time operations. |
+
+### Database
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_CONNECTION` | `mysql` | Database driver. |
+| `DB_HOST` | `127.0.0.1` | Database host. |
+| `DB_PORT` | `3306` | Database port. |
+| `DB_DATABASE` | `restapi` | Main application database name. |
+| `DB_USERNAME` | `homestead` | Database username. |
+| `DB_PASSWORD` | `secret` | Database password. |
+| `DB_TEST_DATABASE` | `restapi_test` | Isolated database used during PHPUnit tests. |
+| `DB_TEST_USERNAME` | `homestead` | Test database username. |
+| `DB_TEST_PASSWORD` | `secret` | Test database password. |
+
+### Cache and queues
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CACHE_DRIVER` | `file` | Cache backend (`file`, `redis`, `memcached`). |
+| `QUEUE_DRIVER` | `sync` | Queue backend. Use `sync` for local development. |
+| `REDIS_HOST` | `restapi-redis` | Redis host. Matches the Docker service name by default. |
+
+### Mail
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MAIL_DRIVER` | `smtp` | Mail transport driver. |
+| `MAIL_HOST` | `mailtrap.io` | SMTP host. [Mailtrap](https://mailtrap.io) is pre-configured for local testing. |
+| `MAIL_PORT` | `2525` | SMTP port. |
+| `MAIL_FROM_ADDRESS` | — | Sender email address. |
+| `MAIL_FROM_NAME` | — | Sender display name. |
+| `MAIL_USERNAME` | — | SMTP username. |
+| `MAIL_PASSWORD` | — | SMTP password. |
+| `MAIL_ENCRYPTION` | `tls` | Encryption method (`tls` or `ssl`). |
+
+<Warning>
+  Never commit your `.env` file to version control. It is already listed in `.gitignore`. Store secrets securely using your hosting provider's environment variable management.
+</Warning>
+
+---
+
+## Running tests
+
+The project includes PHPUnit tests. Make sure `DB_TEST_DATABASE` is created and your test credentials in `.env` are correct, then run:
+
+```bash
+vendor/bin/phpunit
+```
+
+Tests use a separate database (`restapi_test`) to avoid affecting your development data.

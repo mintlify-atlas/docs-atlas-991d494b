@@ -1,0 +1,200 @@
+---
+title: "Create User"
+description: "Create a new user account."
+---
+
+## Request
+
+**POST** `/users`
+
+**Required scope:** `users` or `users:create`
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token. Example: `Bearer eyJ0eXAiOiJKV1Qi...`
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  Must be `application/json`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="email" type="string" required>
+  User's email address. Must be a valid email format and unique across all users.
+</ParamField>
+
+<ParamField body="firstName" type="string" required>
+  User's first name. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string" required>
+  User's last name. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="password" type="string">
+  User's password. Minimum 5 characters.
+</ParamField>
+
+<ParamField body="middleName" type="string">
+  User's middle name. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="username" type="string">
+  Unique username. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="address" type="string">
+  Street address. Maximum 255 characters.
+</ParamField>
+
+<ParamField body="zipCode" type="string">
+  Postal/ZIP code. Maximum 10 characters.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Phone number. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="mobile" type="string">
+  Mobile number. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="city" type="string">
+  City. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="state" type="string">
+  State or province. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="country" type="string">
+  Country. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="role" type="string" default="BASIC_USER">
+  User role. Standard users may only set `BASIC_USER`. Admin users can also set `ADMIN_USER`.
+</ParamField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost/users \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "jane@example.com",
+    "firstName": "Jane",
+    "lastName": "Doe",
+    "password": "secret123",
+    "username": "janedoe",
+    "city": "London",
+    "country": "UK"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('http://localhost/users', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer eyJ0eXAiOiJKV1Qi...',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    email: 'jane@example.com',
+    firstName: 'Jane',
+    lastName: 'Doe',
+    password: 'secret123',
+    username: 'janedoe',
+    city: 'London',
+    country: 'UK',
+  }),
+});
+const user = await response.json();
+```
+
+</CodeGroup>
+
+## Response
+
+### 201 — Created
+
+<ResponseField name="data" type="object">
+  The newly created user.
+
+  <Expandable title="User object properties">
+    <ResponseField name="id" type="string">
+      The user's UUID (public identifier).
+    </ResponseField>
+    <ResponseField name="firstName" type="string">First name.</ResponseField>
+    <ResponseField name="lastName" type="string">Last name.</ResponseField>
+    <ResponseField name="middleName" type="string">Middle name.</ResponseField>
+    <ResponseField name="username" type="string">Username.</ResponseField>
+    <ResponseField name="email" type="string">Email address.</ResponseField>
+    <ResponseField name="address" type="string">Street address.</ResponseField>
+    <ResponseField name="zipCode" type="string">Postal/ZIP code.</ResponseField>
+    <ResponseField name="city" type="string">City.</ResponseField>
+    <ResponseField name="state" type="string">State or province.</ResponseField>
+    <ResponseField name="country" type="string">Country.</ResponseField>
+    <ResponseField name="phone" type="string">Phone number.</ResponseField>
+    <ResponseField name="mobile" type="string">Mobile number.</ResponseField>
+    <ResponseField name="role" type="string">User role: `BASIC_USER` or `ADMIN_USER`.</ResponseField>
+    <ResponseField name="profileImage" type="string">Profile image URL.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO 8601 creation timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO 8601 last-updated timestamp.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json 201
+{
+  "data": {
+    "id": "550e8400-e29b-41d4-a716-446655440001",
+    "firstName": "Jane",
+    "lastName": "Doe",
+    "middleName": null,
+    "username": "janedoe",
+    "email": "jane@example.com",
+    "address": null,
+    "zipCode": null,
+    "city": "London",
+    "state": null,
+    "country": "UK",
+    "phone": null,
+    "mobile": null,
+    "role": "BASIC_USER",
+    "profileImage": null,
+    "createdAt": "2017-03-01 12:00:00",
+    "updatedAt": "2017-03-01 12:00:00"
+  }
+}
+```
+
+### 400 — Validation error
+
+Returned when one or more fields fail validation.
+
+```json 400
+{
+  "status": 400,
+  "invalid_fields": {
+    "email": "The email field is required.",
+    "firstName": "The first name field is required."
+  }
+}
+```
+
+### 401 — Unauthenticated
+
+```json 401
+{ "message": "Unauthenticated." }
+```
+
+### 403 — Forbidden
+
+```json 403
+{ "status": 403, "message": "Forbidden" }
+```

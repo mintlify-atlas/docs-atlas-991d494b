@@ -1,0 +1,102 @@
+---
+title: "Introduction"
+description: "A RESTful API boilerplate built on the Lumen micro-framework with OAuth2 authentication, scope-based authorization, and clean architecture patterns."
+---
+
+REST API with Lumen is a production-ready boilerplate for building RESTful APIs using Laravel's [Lumen](https://lumen.laravel.com/) micro-framework. It provides a solid foundation with authentication, authorization, data transformation, and testing wired up from the start — so you can focus on building your domain logic instead of scaffolding.
+
+<Note>
+  This project requires **PHP 7.0 or higher** and is built on Lumen 5.5. Make sure your environment meets the minimum PHP version before proceeding.
+</Note>
+
+## Key features
+
+<Columns cols={2}>
+  <Card title="OAuth2 authentication" icon="lock">
+    Full OAuth2 support via Laravel Passport with access token issuance and Bearer token authentication on all protected routes.
+  </Card>
+  <Card title="Scope-based authorization" icon="shield">
+    Fine-grained permission control using OAuth2 scopes (e.g., `users:list`, `users:create`, `users:delete`) to restrict endpoint access.
+  </Card>
+  <Card title="Repository pattern" icon="database">
+    Clean separation between controllers and data access through repository classes, making your code testable and maintainable.
+  </Card>
+  <Card title="Fractal transformers" icon="brackets-curly">
+    Consistent JSON response formatting using the [League/Fractal](https://fractal.thephpleague.com/) library with dedicated transformer classes.
+  </Card>
+  <Card title="Pagination" icon="list">
+    Built-in pagination on list endpoints via `page` and `per_page` query parameters.
+  </Card>
+  <Card title="CORS support" icon="globe">
+    Cross-origin resource sharing configured out of the box via `barryvdh/laravel-cors`.
+  </Card>
+  <Card title="Rate limiting" icon="gauge">
+    Requests are throttled at 60 requests per minute to protect the API from abuse.
+  </Card>
+  <Card title="PHPUnit tests" icon="flask-conical">
+    Feature and unit tests included. A separate test database (`restapi_test`) keeps test runs isolated from your development data.
+  </Card>
+</Columns>
+
+## Architecture overview
+
+The project follows a layered architecture. Controllers delegate data access to repositories, and responses are shaped by Fractal transformers before being returned to the client.
+
+<Tree>
+  <Tree.Folder name="app" defaultOpen>
+    <Tree.Folder name="Http" defaultOpen>
+      <Tree.Folder name="Controllers">
+        <Tree.File name="UsersController.php" />
+      </Tree.Folder>
+      <Tree.Folder name="Middleware">
+        <Tree.File name="CorsMiddleware.php" />
+      </Tree.Folder>
+    </Tree.Folder>
+    <Tree.Folder name="Repositories">
+      <Tree.File name="UserRepository.php" />
+    </Tree.Folder>
+    <Tree.Folder name="Transformers">
+      <Tree.File name="UserTransformer.php" />
+    </Tree.Folder>
+    <Tree.Folder name="Models">
+      <Tree.File name="User.php" />
+    </Tree.Folder>
+  </Tree.Folder>
+  <Tree.Folder name="routes">
+    <Tree.File name="web.php" />
+  </Tree.Folder>
+  <Tree.Folder name="database">
+    <Tree.Folder name="migrations" />
+    <Tree.Folder name="seeds" />
+  </Tree.Folder>
+  <Tree.Folder name="tests">
+    <Tree.File name="UsersTest.php" />
+  </Tree.Folder>
+  <Tree.File name=".env.example" />
+  <Tree.File name="composer.json" />
+  <Tree.File name="docker-compose.yml" />
+</Tree>
+
+## API endpoints
+
+All routes are prefixed and protected by OAuth2 Bearer tokens. The `/accessToken` endpoint is public and used to obtain a token.
+
+| Method | Endpoint | Required scope | Description |
+|--------|----------|----------------|-------------|
+| `POST` | `/accessToken` | — | Obtain an access token |
+| `GET` | `/users` | `users:list` | List all users |
+| `POST` | `/users` | `users:create` | Create a user |
+| `GET` | `/users/{id}` | `users:read` | Get a single user |
+| `PUT` | `/users/{id}` | `users:write` | Update a user |
+| `DELETE` | `/users/{id}` | `users:delete` | Delete a user |
+
+## Get started
+
+<Columns cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Clone the repo, configure your environment, and make your first API call in minutes.
+  </Card>
+  <Card title="Installation" icon="wrench" href="/installation">
+    Detailed setup instructions including Homestead, Docker, environment variables, and database migrations.
+  </Card>
+</Columns>

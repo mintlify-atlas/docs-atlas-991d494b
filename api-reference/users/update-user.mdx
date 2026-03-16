@@ -1,0 +1,204 @@
+---
+title: "Update User"
+description: "Update an existing user's profile. All fields are optional."
+---
+
+## Request
+
+**PUT** `/users/{id}`
+
+**Required scope:** `users` or `users:write`
+
+<Warning>
+  Non-admin users can only update their own profile. Attempting to update another user's profile without admin privileges returns a `403 Forbidden` response.
+</Warning>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token. Example: `Bearer eyJ0eXAiOiJKV1Qi...`
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  Must be `application/json`.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="id" type="string" required>
+  The UUID of the user to update.
+</ParamField>
+
+### Body parameters
+
+All body parameters are optional. Only include the fields you want to update.
+
+<ParamField body="email" type="string">
+  New email address. Must be a valid email format and unique across all users (excluding the current user).
+</ParamField>
+
+<ParamField body="firstName" type="string">
+  First name. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="lastName" type="string">
+  Last name. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="middleName" type="string">
+  Middle name. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="username" type="string">
+  Username. Maximum 50 characters.
+</ParamField>
+
+<ParamField body="password" type="string">
+  New password. Minimum 5 characters.
+</ParamField>
+
+<ParamField body="address" type="string">
+  Street address. Maximum 255 characters.
+</ParamField>
+
+<ParamField body="zipCode" type="string">
+  Postal/ZIP code. Maximum 10 characters.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Phone number. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="mobile" type="string">
+  Mobile number. Maximum 20 characters.
+</ParamField>
+
+<ParamField body="city" type="string">
+  City. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="state" type="string">
+  State or province. Maximum 100 characters.
+</ParamField>
+
+<ParamField body="country" type="string">
+  Country. Maximum 100 characters.
+</ParamField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request PUT \
+  --url 'http://localhost/users/550e8400-e29b-41d4-a716-446655440000' \
+  --header 'Authorization: Bearer eyJ0eXAiOiJKV1Qi...' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "firstName": "Jonathan",
+    "city": "Chicago",
+    "phone": "+1-555-9999"
+  }'
+```
+
+```javascript JavaScript
+const userId = '550e8400-e29b-41d4-a716-446655440000';
+const response = await fetch(`http://localhost/users/${userId}`, {
+  method: 'PUT',
+  headers: {
+    'Authorization': 'Bearer eyJ0eXAiOiJKV1Qi...',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    firstName: 'Jonathan',
+    city: 'Chicago',
+    phone: '+1-555-9999',
+  }),
+});
+const updated = await response.json();
+```
+
+</CodeGroup>
+
+## Response
+
+### 200 — Success
+
+Returns the updated user object.
+
+<ResponseField name="data" type="object">
+  The updated user.
+
+  <Expandable title="User object properties">
+    <ResponseField name="id" type="string">The user's UUID.</ResponseField>
+    <ResponseField name="firstName" type="string">First name.</ResponseField>
+    <ResponseField name="lastName" type="string">Last name.</ResponseField>
+    <ResponseField name="middleName" type="string">Middle name.</ResponseField>
+    <ResponseField name="username" type="string">Username.</ResponseField>
+    <ResponseField name="email" type="string">Email address.</ResponseField>
+    <ResponseField name="address" type="string">Street address.</ResponseField>
+    <ResponseField name="zipCode" type="string">Postal/ZIP code.</ResponseField>
+    <ResponseField name="city" type="string">City.</ResponseField>
+    <ResponseField name="state" type="string">State or province.</ResponseField>
+    <ResponseField name="country" type="string">Country.</ResponseField>
+    <ResponseField name="phone" type="string">Phone number.</ResponseField>
+    <ResponseField name="mobile" type="string">Mobile number.</ResponseField>
+    <ResponseField name="role" type="string">User role: `BASIC_USER` or `ADMIN_USER`.</ResponseField>
+    <ResponseField name="profileImage" type="string">Profile image URL.</ResponseField>
+    <ResponseField name="createdAt" type="string">ISO 8601 creation timestamp.</ResponseField>
+    <ResponseField name="updatedAt" type="string">ISO 8601 last-updated timestamp (reflects this update).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json 200
+{
+  "data": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "firstName": "Jonathan",
+    "lastName": "Doe",
+    "middleName": "M",
+    "username": "johndoe",
+    "email": "john@example.com",
+    "address": "123 Main St",
+    "zipCode": "12345",
+    "city": "Chicago",
+    "state": "IL",
+    "country": "USA",
+    "phone": "+1-555-9999",
+    "mobile": "+1-555-5678",
+    "role": "BASIC_USER",
+    "profileImage": "https://example.com/image.jpg",
+    "createdAt": "2017-03-01 12:00:00",
+    "updatedAt": "2017-03-02 09:30:00"
+  }
+}
+```
+
+### 400 — Validation error
+
+```json 400
+{
+  "status": 400,
+  "invalid_fields": {
+    "email": "The email has already been taken."
+  }
+}
+```
+
+### 401 — Unauthenticated
+
+```json 401
+{ "message": "Unauthenticated." }
+```
+
+### 403 — Forbidden
+
+```json 403
+{ "status": 403, "message": "Forbidden" }
+```
+
+### 404 — Not found
+
+```json 404
+{ "status": 404, "message": "The user with id 550e8400-e29b-41d4-a716-446655440000 doesn't exist" }
+```

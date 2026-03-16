@@ -1,0 +1,184 @@
+---
+title: "Repository Pattern"
+description: "How the repository pattern decouples data access from business logic in this Lumen API boilerplate."
+---
+
+The repository pattern introduces an abstraction layer between your controllers and the database. Instead of calling Eloquent models directly in your controllers, you interact with a repository interface. This makes it easier to swap data sources, write unit tests with mock repositories, and keep controllers thin.
+
+## Interface hierarchy
+
+The pattern is built on three layers:
+
+<Steps>
+  <Step title="BaseRepository interface">
+    Defines the contract that every repository must fulfill. Found in `app/Repositories/Contracts/BaseRepository.php`.
+  </Step>
+  <Step title="Domain repository interface">
+    A resource-specific interface such as `UserRepository` that can declare additional methods beyond the base contract.
+  </Step>
+  <Step title="Eloquent implementation">
+    A concrete class such as `EloquentUserRepository` that extends `AbstractEloquentRepository` and implements the domain interface using Eloquent.
+  </Step>
+</Steps>
+
+```
+BaseRepository (interface)
+    └── AbstractEloquentRepository (abstract class)
+            └── EloquentUserRepository
+                    └── implements UserRepository
+```
+
+## BaseRepository methods
+
+Every repository in the project exposes the following methods:
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `findOne` | `findOne($id)` | Find a single record by its `uid` (UUID). Returns the model or `null`. |
+| `findOneBy` | `findOneBy(array $criteria)` | Find a single record matching all key/value pairs in `$criteria`. |
+| `findBy` | `findBy(array $searchCriteria = [])` | Return a paginated result set. Supports filtering and pagination query params. |
+| `findIn` | `findIn($key, array $values)` | Find records where `$key` is in the given `$values` array. |
+| `save` | `save(array $data)` | Create a new record. Automatically generates a UUID and assigns it to the `uid` column. |
+| `update` | `update(Model $model, array $data)` | Update only the fillable fields on an existing model and return the refreshed instance. |
+| `delete` | `delete(Model $model)` | Soft-delete or hard-delete a model record. |
+
+## Filtering and pagination with `findBy`
+
+`findBy` accepts an array that maps directly to request query parameters. Any key not in the reserved list `['page', 'per_page']` is treated as a column filter.
+
+### Pagination params
+
+| Param | Default | Description |
+|-------|---------|-------------|
+| `per_page` | `15` | Number of records per page. |
+| `page` | `1` | The page to retrieve (handled by Laravel's paginator). |
+
+### Single-value filter
+
+```php
+// GET /users?city=London
+$users = $this->userRepository->findBy(['city' => 'London']);
+```
+
+This translates to:
+
+```sql
+SELECT * FROM users WHERE city = 'London' LIMIT 15;
+```
+
+### OR-style filter with comma-separated values
+
+When a query parameter contains a comma-separated list, `applySearchCriteriaInQueryBuilder` splits the string and issues a `whereIn` clause:
+
+```php
+// GET /users?city=London,Paris
+$users = $this->userRepository->findBy(['city' => 'London,Paris']);
+```
+
+This translates to:
+
+```sql
+SELECT * FROM users WHERE city IN ('London', 'Paris') LIMIT 15;
+```
+
+<Tip>
+You can combine multiple filters and pagination in a single request:
+`GET /users?country=US&role=BASIC_USER&per_page=25&page=2`
+</Tip>
+
+## Using repositories in controllers
+
+Repositories are resolved through Lumen's service container via constructor injection. Type-hint the interface — not the concrete class — and the container will inject the correct implementation.
+
+```php
+use App\Repositories\Contracts\UserRepository;
+
+class UserController extends Controller
+{
+    private UserRepository $userRepository;
+
+    public function __construct(UserRepository $userRepository)
+    {
+        $this->userRepository = $userRepository;
+    }
+
+    public function index(Request $request)
+    {
+        $users = $this->userRepository->findBy($request->all());
+        return $this->respondWithCollection($users, new UserTransformer());
+    }
+
+    public function show($id)
+    {
+        $user = $this->userRepository->findOne($id);
+        if (!$user) {
+            return $this->sendNotFoundResponse('User not found.');
+        }
+        return $this->respondWithItem($user, new UserTransformer());
+    }
+}
+```
+
+## Binding a new repository
+
+Bindings are registered in `app/Providers/RepositoriesServiceProvider.php`. To add a new resource:
+
+<Steps>
+  <Step title="Create the interface">
+    Add a new interface in `app/Repositories/Contracts/`, extending `BaseRepository` if needed.
+
+    ```php
+    // app/Repositories/Contracts/PostRepository.php
+    namespace App\Repositories\Contracts;
+
+    interface PostRepository extends BaseRepository
+    {
+        // add resource-specific methods here
+    }
+    ```
+  </Step>
+  <Step title="Create the Eloquent implementation">
+    Extend `AbstractEloquentRepository` and implement your interface.
+
+    ```php
+    // app/Repositories/EloquentPostRepository.php
+    namespace App\Repositories;
+
+    use App\Models\Post;
+    use App\Repositories\Contracts\PostRepository;
+
+    class EloquentPostRepository extends AbstractEloquentRepository implements PostRepository
+    {
+        protected $modelName = Post::class;
+
+        public function __construct(Post $post)
+        {
+            parent::__construct($post);
+        }
+    }
+    ```
+  </Step>
+  <Step title="Register the binding">
+    Open `RepositoriesServiceProvider` and add a binding inside the `register` method.
+
+    ```php
+    $this->app->bind(PostRepository::class, function () {
+        return new EloquentPostRepository(new Post());
+    });
+    ```
+  </Step>
+  <Step title="Inject in your controller">
+    Type-hint the interface in the constructor and the container handles the rest.
+
+    ```php
+    public function __construct(PostRepository $postRepository)
+    {
+        $this->postRepository = $postRepository;
+    }
+    ```
+  </Step>
+</Steps>
+
+<Note>
+Always bind the interface, not the concrete class. This keeps your controllers decoupled from the Eloquent implementation and allows you to swap it for a different data source (e.g., a cache layer or an external API) without touching controller code.
+</Note>

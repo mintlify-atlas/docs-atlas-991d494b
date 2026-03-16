@@ -1,0 +1,159 @@
+---
+title: "Validation"
+description: "How request data is validated before being persisted, and what error responses look like."
+---
+
+All validation in this boilerplate is handled by a single helper method on the base `Controller` class. Input rules are defined in each resource controller and passed to this helper, which either approves the request or returns a structured error map.
+
+## The `validateRequest` helper
+
+`app/Http/Controllers/Controller.php` exposes:
+
+```php
+protected function validateRequest(Request $request, array $rules)
+{
+    $validator = \Validator::make($request->all(), $rules);
+
+    if ($validator->fails()) {
+        $errorMessages = $validator->errors()->messages();
+        foreach ($errorMessages as $key => $value) {
+            $errorMessages[$key] = $value[0]; // keep only the first message per field
+        }
+        return $errorMessages;
+    }
+
+    return true;
+}
+```
+
+The method returns `true` when validation passes, or an associative array of `field => first_error_message` when it fails. Controllers check the return value and respond accordingly:
+
+```php
+$result = $this->validateRequest($request, $rules);
+
+if ($result !== true) {
+    return $this->sendInvalidFieldResponse($result);
+}
+```
+
+## User validation rules
+
+<Tabs>
+  <Tab title="Create user (store)">
+    ```php
+    $rules = [
+        'email'      => 'email|required|unique:users',
+        'firstName'  => 'required|max:100',
+        'lastName'   => 'required|max:100',
+        'middleName' => 'max:50',
+        'username'   => 'max:50',
+        'address'    => 'max:255',
+        'zipCode'    => 'max:10',
+        'phone'      => 'max:20',
+        'mobile'     => 'max:20',
+        'city'       => 'max:100',
+        'state'      => 'max:100',
+        'country'    => 'max:100',
+        'password'   => 'min:5',
+    ];
+    ```
+
+    The `email` field is required, must be a valid email address, and must be unique in the `users` table. `firstName` and `lastName` are the only other required fields.
+  </Tab>
+  <Tab title="Update user">
+    Update operations typically relax the `required` constraint and change the unique rule to ignore the current record:
+
+    ```php
+    $rules = [
+        'email'      => 'email|unique:users,email,' . $user->id,
+        'firstName'  => 'max:100',
+        'lastName'   => 'max:100',
+        'middleName' => 'max:50',
+        'username'   => 'max:50',
+        'address'    => 'max:255',
+        'zipCode'    => 'max:10',
+        'phone'      => 'max:20',
+        'mobile'     => 'max:20',
+        'city'       => 'max:100',
+        'state'      => 'max:100',
+        'country'    => 'max:100',
+        'password'   => 'min:5',
+    ];
+    ```
+  </Tab>
+</Tabs>
+
+### Field reference
+
+| Field | Rules | Notes |
+|-------|-------|-------|
+| `email` | required, email format, unique | Required on create. |
+| `firstName` | required, max 100 chars | Required on create. |
+| `lastName` | required, max 100 chars | Required on create. |
+| `middleName` | max 50 chars | Optional. |
+| `username` | max 50 chars | Optional. |
+| `address` | max 255 chars | Optional. |
+| `zipCode` | max 10 chars | Optional. |
+| `phone` | max 20 chars | Optional. |
+| `mobile` | max 20 chars | Optional. |
+| `city` | max 100 chars | Optional. |
+| `state` | max 100 chars | Optional. |
+| `country` | max 100 chars | Optional. |
+| `password` | min 5 chars | Optional on create; stored hashed. |
+| `role` | enum | Restricted — see below. |
+
+## Role-based validation rules
+
+The `role` field is not in the default rule set. Its allowed values depend on who is making the request:
+
+```php
+// Admin users can assign either role
+$rules['role'] = 'in:BASIC_USER,ADMIN_USER';
+
+// Non-admin users can only set the basic role
+$rules['role'] = 'in:BASIC_USER';
+```
+
+The controller checks the authenticated user's role before appending the rule:
+
+```php
+if ($this->loggedInUser->isAdmin()) {
+    $rules['role'] = 'in:BASIC_USER,ADMIN_USER';
+} else {
+    $rules['role'] = 'in:BASIC_USER';
+}
+```
+
+<Warning>
+A non-admin user who submits `"role": "ADMIN_USER"` will receive a `400 Bad Request` error — the value fails the `in:BASIC_USER` validation rule.
+</Warning>
+
+## Error response format
+
+When validation fails, `sendInvalidFieldResponse` returns HTTP `400` with an `invalid_fields` key containing each failing field and its first error message:
+
+```json
+{
+  "status_code": 400,
+  "message": "Invalid fields",
+  "invalid_fields": {
+    "email": "The email field is required.",
+    "firstName": "The first name field is required."
+  }
+}
+```
+
+<Note>
+Only the first validation message per field is returned. If a field fails multiple rules (e.g., `email` is both missing and would be a duplicate), the consumer sees only the first failure.
+</Note>
+
+### Other error helpers
+
+The base controller provides several other response helpers used alongside validation:
+
+| Helper | HTTP status | When to use |
+|--------|-------------|-------------|
+| `sendInvalidFieldResponse($errors)` | 400 | Validation failed — returns `invalid_fields` map. |
+| `sendForbiddenResponse()` | 403 | Authenticated but not authorized. |
+| `sendNotFoundResponse($message)` | 404 | Requested resource does not exist. |
+| `sendCustomResponse($status, $message)` | Any | Generic responses for other situations. |

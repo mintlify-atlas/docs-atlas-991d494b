@@ -1,0 +1,160 @@
+---
+title: "Obtaining Access Tokens"
+description: "Step-by-step guide to installing Laravel Passport, creating OAuth2 clients, and requesting Bearer tokens."
+---
+
+This guide walks you through setting up Passport and obtaining an access token you can use against protected API endpoints.
+
+## Prerequisites
+
+- Lumen application installed and database migrated
+- `.env` configured with a valid database connection
+- `dusterio/lumen-passport` package installed
+
+## Setup
+
+<Steps>
+  <Step title="Run the Passport installer">
+    The `passport:install` command creates the encryption keys Passport needs and seeds two default OAuth clients — a **personal access** client and a **password grant** client — into the `oauth_clients` table.
+
+    ```bash
+    php artisan passport:install
+    ```
+
+    Example output:
+
+    ```
+    Encryption keys generated successfully.
+    Personal access client created successfully.
+    Client ID: 1
+    Client secret: ...
+    Password grant client created successfully.
+    Client ID: 2
+    Client secret: your-client-secret
+    ```
+
+    <Note>
+      Note the **password grant client** credentials (client ID `2` and its secret). These are what you use with the `password` grant type.
+    </Note>
+  </Step>
+
+  <Step title="Verify the clients">
+    You can inspect the created clients via the OAuth clients endpoint (requires authentication) or directly in the database:
+
+    ```sql
+    SELECT id, name, secret, password_client FROM oauth_clients;
+    ```
+
+    The password grant client has `password_client = 1`.
+  </Step>
+
+  <Step title="Request an access token">
+    Send a `POST` request to `/accessToken` with the user's credentials and the scopes you need:
+
+    ```bash
+    curl -X POST http://localhost/accessToken \
+      -H "Content-Type: application/json" \
+      -d '{
+        "grant_type": "password",
+        "client_id": "2",
+        "client_secret": "your-client-secret",
+        "username": "user@example.com",
+        "password": "password",
+        "scope": "users:list users:read"
+      }'
+    ```
+
+    A successful response returns a JSON object with your token:
+
+    ```json
+    {
+      "token_type": "Bearer",
+      "expires_in": 31536000,
+      "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...",
+      "refresh_token": "def50200a9e6b5c4..."
+    }
+    ```
+  </Step>
+
+  <Step title="Use the token in requests">
+    Pass the `access_token` value as a Bearer token in the `Authorization` header:
+
+    ```bash
+    curl -X GET http://localhost/users \
+      -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9..."
+    ```
+
+    All protected endpoints require this header. Requests without it return `401 Unauthorized`.
+  </Step>
+</Steps>
+
+## Token request parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `grant_type` | Yes | Must be `password` for password grant flow. |
+| `client_id` | Yes | OAuth client ID. Use the password grant client (`2` by default). |
+| `client_secret` | Yes | Secret generated during `passport:install`. |
+| `username` | Yes | The user's email address. |
+| `password` | Yes | The user's password. |
+| `scope` | No | Space-separated list of requested scopes. Defaults to `*` (full access) if omitted. |
+
+<Warning>
+  Omitting `scope` grants `*` (wildcard) access. Always request the minimum scopes your client needs.
+</Warning>
+
+## Password grant vs personal access tokens
+
+<Tabs>
+  <Tab title="Password grant">
+    **Use this for server-side or trusted first-party clients.**
+
+    - Client exchanges user credentials directly for a token.
+    - Supports refresh tokens for long-lived sessions.
+    - Requires the `password_client` OAuth client (ID `2` from `passport:install`).
+    - Recommended approach for this boilerplate.
+
+    ```bash
+    curl -X POST http://localhost/accessToken \
+      -H "Content-Type: application/json" \
+      -d '{
+        "grant_type": "password",
+        "client_id": "2",
+        "client_secret": "your-client-secret",
+        "username": "user@example.com",
+        "password": "password",
+        "scope": "users"
+      }'
+    ```
+  </Tab>
+  <Tab title="Personal access tokens">
+    **Use this for development, testing, or trusted scripts.**
+
+    Personal access tokens are created directly by a user (or via the API) and are not tied to a client secret exchange. They are longer-lived and do not require a username/password flow.
+
+    The personal access client (ID `1`) is created alongside the password grant client during `passport:install`.
+
+    <Note>
+      Personal access token creation is not exposed via a custom route in this boilerplate. You can issue them programmatically using `$user->createToken('token-name', ['scope'])->accessToken`.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Managing OAuth clients
+
+Passport exposes standard client management endpoints. These require authentication:
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/oauth/clients` | List all clients for the authenticated user. |
+| `POST` | `/oauth/clients` | Create a new OAuth client. |
+| `PUT` | `/oauth/clients/{client_id}` | Update an existing client. |
+| `DELETE` | `/oauth/clients/{client_id}` | Delete a client. |
+
+## Error responses
+
+| HTTP status | Reason |
+|-------------|--------|
+| `401 Unauthorized` | Missing or invalid token. |
+| `403 Forbidden` | Token present but lacks required scope. |
+| `400 Bad Request` | Invalid grant, wrong client credentials, or missing parameters. |

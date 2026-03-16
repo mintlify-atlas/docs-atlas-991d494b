@@ -1,0 +1,217 @@
+---
+title: "Database Setup"
+description: "Configure MySQL databases, run migrations and seeders, and set up Laravel Passport for the REST API with Lumen project."
+---
+
+The project uses two separate MySQL databases: one for development and one for tests. This guide covers creating those databases, configuring the environment, running migrations, seeding data, and installing Passport.
+
+## Prerequisites
+
+- MySQL 5.7+ (or MariaDB equivalent) accessible at `127.0.0.1:3306`
+- PHP 7.x with the PDO MySQL extension
+- Composer dependencies installed (`composer install`)
+
+## Environment variables
+
+Copy `.env.example` to `.env` and set the following database variables:
+
+```ini .env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=restapi
+DB_USERNAME=homestead
+DB_PASSWORD=secret
+DB_TEST_DATABASE=restapi_test
+```
+
+| Variable | Description |
+|---|---|
+| `DB_CONNECTION` | Database driver. Must be `mysql` for this project. |
+| `DB_HOST` | MySQL host. Use `127.0.0.1` instead of `localhost` to force TCP connections. |
+| `DB_PORT` | MySQL port. Default is `3306`. |
+| `DB_DATABASE` | Main development database name. |
+| `DB_USERNAME` | MySQL user with CREATE TABLE privileges on both databases. |
+| `DB_PASSWORD` | Password for `DB_USERNAME`. |
+| `DB_TEST_DATABASE` | Separate database used exclusively by the test suite. |
+
+<Warning>
+  Never commit a `.env` file to version control. It contains credentials and environment-specific values. The repository includes `.env.example` as a safe template.
+</Warning>
+
+## Setup steps
+
+<Steps>
+  <Step title="Create the databases">
+    Connect to MySQL and create both databases:
+
+    ```bash
+    mysql -uhomestead -psecret
+    ```
+
+    ```sql
+    CREATE DATABASE restapi;
+    CREATE DATABASE restapi_test;
+    EXIT;
+    ```
+
+    <Note>
+      The test database (`restapi_test`) is rebuilt from scratch on every test run using the `DatabaseMigrations` trait. It does not need to be seeded manually.
+    </Note>
+  </Step>
+
+  <Step title="Run migrations">
+    Apply all migrations to the development database:
+
+    ```bash
+    php artisan migrate
+    ```
+
+    To migrate **and** seed in a single command:
+
+    ```bash
+    php artisan migrate --seed
+    ```
+
+    To start over (drops all tables and re-runs migrations):
+
+    ```bash
+    php artisan migrate:fresh --seed
+    ```
+
+    <Warning>
+      `migrate:fresh` drops every table in the configured database. Never run it against a production database.
+    </Warning>
+  </Step>
+
+  <Step title="Install Laravel Passport">
+    Passport manages OAuth 2.0 token issuance. The `passport:install` command creates the encryption keys and inserts two default OAuth clients into the `oauth_clients` table.
+
+    ```bash
+    php artisan passport:install
+    ```
+
+    This command generates:
+
+    - `storage/oauth-private.key` — private key used to sign tokens
+    - `storage/oauth-public.key` — public key used to verify tokens
+    - A **Personal Access** client entry in `oauth_clients`
+    - A **Password Grant** client entry in `oauth_clients`
+
+    <Note>
+      You must run `php artisan passport:install` after every `migrate:fresh` because that command drops the `oauth_clients` table along with everything else.
+    </Note>
+  </Step>
+
+  <Step title="Seed the database">
+    The default seeder creates five users using the `UserFactory`:
+
+    ```bash
+    php artisan db:seed
+    ```
+
+    The `UsersTableSeeder` calls:
+
+    ```php database/seeders/UsersTableSeeder.php
+    factory(App\Models\User::class, 5)->create();
+    ```
+
+    Each generated user has randomized fields from Faker and a fixed password of `test-password` (hashed). The `role` defaults to `User::BASIC_ROLE`.
+  </Step>
+</Steps>
+
+## UserFactory reference
+
+The factory at `database/factories/UserFactory.php` defines the default state for a `User` model:
+
+```php database/factories/UserFactory.php
+$factory->define(App\Models\User::class, function (Faker\Generator $faker) {
+    return [
+        'uid'          => str_random(32),
+        'firstName'    => $faker->firstName,
+        'lastName'     => $faker->lastName,
+        'email'        => $faker->email,
+        'middleName'   => $faker->lastName,
+        'password'     => Hash::make('test-password'),
+        'address'      => $faker->address,
+        'zipCode'      => $faker->postcode,
+        'username'     => $faker->userName,
+        'city'         => $faker->city,
+        'state'        => $faker->state,
+        'country'      => $faker->country,
+        'phone'        => $faker->phoneNumber,
+        'mobile'       => $faker->phoneNumber,
+        'role'         => User::BASIC_ROLE,
+        'isActive'     => rand(0, 1),
+        'profileImage' => $faker->imageUrl('100'),
+    ];
+});
+```
+
+### Creating a factory for a custom model
+
+To create a factory for a new resource, add a new `$factory->define` block in the same file or in a dedicated factory file:
+
+```php database/factories/MessageFactory.php
+$factory->define(App\Models\Message::class, function (Faker\Generator $faker) {
+    return [
+        'uid'     => \Ramsey\Uuid\Uuid::uuid4()->toString(),
+        'userId'  => factory(App\Models\User::class)->create()->id,
+        'subject' => $faker->sentence,
+        'message' => $faker->paragraph,
+    ];
+});
+```
+
+Use it in seeders or tests:
+
+```php
+factory(App\Models\Message::class, 10)->create();
+```
+
+## Creating a custom seeder
+
+Generate a seeder with Artisan:
+
+```bash
+php artisan make:seeder MessagesTableSeeder
+```
+
+Fill in the `run` method:
+
+```php database/seeders/MessagesTableSeeder.php
+public function run()
+{
+    factory(App\Models\Message::class, 20)->create();
+}
+```
+
+Register it in `DatabaseSeeder.php`:
+
+```php database/seeders/DatabaseSeeder.php
+public function run()
+{
+    $this->call(UsersTableSeeder::class);
+    $this->call(MessagesTableSeeder::class);
+}
+```
+
+Run only the new seeder:
+
+```bash
+php artisan db:seed --class=MessagesTableSeeder
+```
+
+## Docker option
+
+The repository includes a `docker-compose.yml` file. If you prefer Docker over a local MySQL installation, start the stack with:
+
+```bash
+docker-compose up -d
+```
+
+The Docker Compose service exposes MySQL on `127.0.0.1:3306` with the default credentials in `.env.example`, so no changes to the environment file are needed when using it.
+
+<Tip>
+  After `docker-compose up -d`, wait a few seconds for MySQL to finish initializing before running `php artisan migrate`. The container is ready when `docker-compose logs db` shows `ready for connections`.
+</Tip>

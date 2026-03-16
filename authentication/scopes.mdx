@@ -1,0 +1,144 @@
+---
+title: "OAuth2 Scopes"
+description: "Reference for all OAuth2 scopes, how they map to API routes, and how admin and basic users differ."
+---
+
+Scopes are permissions attached to an access token that control which API operations the bearer can perform. When a token is issued, it carries only the scopes that were requested (and approved). Each protected route checks for the required scope before processing the request.
+
+## Available scopes
+
+| Scope | Description | Grants access to |
+|-------|-------------|------------------|
+| `*` | Wildcard — full access | All routes |
+| `admin` | Admin user scope | Admin-level operations |
+| `basic` | Basic user scope | Restricts admin policy bypass (see below) |
+| `users` | Users scope | All user-related routes |
+| `users:list` | Users scope | `GET /users` (list all users) |
+| `users:read` | Users scope for reading records | `GET /users/{id}` |
+| `users:write` | Users scope for writing records | `PUT /users/{id}` |
+| `users:create` | Users scope for creating records | `POST /users` |
+| `users:delete` | Users scope for deleting records | `DELETE /users/{id}` |
+
+<Tip>
+  The `users` scope is a broad grant. A token with `users` satisfies the scope middleware on **all** user routes without needing to list individual operation scopes.
+</Tip>
+
+## How scopes are enforced on routes
+
+Protected routes apply scope middleware using the `scope:` prefix. The middleware accepts a comma-separated list; the token must carry **at least one** of the listed scopes.
+
+```php
+$router->group(['middleware' => ['auth:api', 'throttle:60']], function () use ($router) {
+    $router->post('users',       ['uses' => 'UserController@store',   'middleware' => 'scope:users,users:create']);
+    $router->get('users',        ['uses' => 'UserController@index',   'middleware' => 'scope:users,users:list']);
+    $router->get('users/{id}',   ['uses' => 'UserController@show',    'middleware' => 'scope:users,users:read']);
+    $router->put('users/{id}',   ['uses' => 'UserController@update',  'middleware' => 'scope:users,users:write']);
+    $router->delete('users/{id}',['uses' => 'UserController@destroy', 'middleware' => 'scope:users,users:delete']);
+});
+```
+
+For example, `scope:users,users:list` means the token must have `users` **or** `users:list` (or both) to reach `GET /users`.
+
+## Route-to-scope mapping
+
+| Method | Route | Required scope (any one) |
+|--------|-------|-------------------------|
+| `POST` | `/users` | `users`, `users:create` |
+| `GET` | `/users` | `users`, `users:list` |
+| `GET` | `/users/{id}` | `users`, `users:read` |
+| `PUT` | `/users/{id}` | `users`, `users:write` |
+| `DELETE` | `/users/{id}` | `users`, `users:delete` |
+
+## Requesting multiple scopes
+
+Pass a space-separated list in the `scope` field of your token request:
+
+```bash
+curl -X POST http://localhost/accessToken \
+  -H "Content-Type: application/json" \
+  -d '{
+    "grant_type": "password",
+    "client_id": "2",
+    "client_secret": "your-client-secret",
+    "username": "user@example.com",
+    "password": "password",
+    "scope": "users:list users:read"
+  }'
+```
+
+This token can list users and read individual records, but cannot create, update, or delete.
+
+## Broad vs granular scope strategies
+
+<Tabs>
+  <Tab title="Broad scope (users)">
+    Requesting the `users` scope gives access to all user routes in a single scope:
+
+    ```json
+    {
+      "scope": "users"
+    }
+    ```
+
+    Suitable for trusted internal services or admin tooling that requires full access to user resources.
+  </Tab>
+  <Tab title="Granular scopes">
+    Requesting only the scopes needed follows the principle of least privilege:
+
+    ```json
+    {
+      "scope": "users:list users:read"
+    }
+    ```
+
+    Suitable for read-only clients or service accounts with limited permissions.
+  </Tab>
+</Tabs>
+
+## Admin vs basic user scope behaviour
+
+User role interacts with scopes to determine whether policy checks are applied.
+
+<Columns cols={2}>
+  <Card title="Admin user" icon="shield-check">
+    An `ADMIN_USER` with a token that does **not** carry the `basic` scope bypasses all per-resource policy checks. They can access any user's records regardless of ownership.
+  </Card>
+  <Card title="Basic user" icon="user">
+    A `BASIC_USER`, or any user whose token carries the `basic` scope, is subject to full policy enforcement. They can only act on their own records.
+  </Card>
+</Columns>
+
+The policy `before` hook implements this logic:
+
+```php
+public function before(User $currentUser)
+{
+    // Admin with non-basic scope can bypass all checks
+    if ($currentUser->isAdmin() && (!$currentUser->tokenCan('basic') || $currentUser->tokenCan('undefined'))) {
+        return true;
+    }
+}
+```
+
+<Warning>
+  Issuing an admin user a token with the `basic` scope re-enables all policy checks for that token, even for admin accounts. Use the `basic` scope to grant admin users restricted access when appropriate.
+</Warning>
+
+## Scope configuration
+
+Scopes are registered in `AuthServiceProvider` and can be extended there:
+
+```php
+Passport::tokensCan([
+    'admin'        => 'Admin user scope',
+    'basic'        => 'Basic user scope',
+    'users'        => 'Users scope',
+    'users:list'   => 'Users scope',
+    'users:read'   => 'Users scope for reading records',
+    'users:write'  => 'Users scope for writing records',
+    'users:create' => 'Users scope for creating records',
+    'users:delete' => 'Users scope for deleting records',
+]);
+```
+
+Add new scopes here and apply them to routes with the `scope:` middleware.

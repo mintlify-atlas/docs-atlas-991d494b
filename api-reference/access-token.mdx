@@ -1,0 +1,141 @@
+---
+title: "Get Access Token"
+description: "Obtain an OAuth2 Bearer access token to authenticate API requests."
+---
+
+Use this endpoint to obtain an access token for the API. All subsequent requests to protected endpoints require this token in the `Authorization` header.
+
+<Note>
+  Use `POST /accessToken` (this endpoint) rather than `POST /oauth/token` directly. This endpoint enforces scope restrictions, ensuring tokens are issued only with permitted scopes.
+</Note>
+
+## Request
+
+**POST** `/accessToken`
+
+This endpoint does not require authentication.
+
+### Body parameters
+
+<ParamField body="grant_type" type="string" required>
+  The OAuth2 grant type. Must be `"password"` for user credential-based authentication.
+</ParamField>
+
+<ParamField body="client_id" type="integer" required>
+  The numeric client ID from the `oauth_clients` table. Contact your administrator for this value.
+</ParamField>
+
+<ParamField body="client_secret" type="string" required>
+  The client secret associated with the `client_id`.
+</ParamField>
+
+<ParamField body="username" type="string" required>
+  The user's email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's password.
+</ParamField>
+
+<ParamField body="scope" type="string">
+  Space-separated list of scopes to request. If omitted, no scopes are granted.
+
+  **Available scopes:**
+
+  | Scope          | Description                          |
+  | -------------- | ------------------------------------ |
+  | `admin`        | Full administrative access           |
+  | `basic`        | Basic user access                    |
+  | `users`        | Full access to all user operations   |
+  | `users:list`   | List all users                       |
+  | `users:read`   | Read a single user's profile         |
+  | `users:write`  | Update a user's profile              |
+  | `users:create` | Create new users                     |
+  | `users:delete` | Delete users                         |
+</ParamField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url http://localhost/accessToken \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "grant_type": "password",
+    "client_id": 1,
+    "client_secret": "your-client-secret",
+    "username": "john@example.com",
+    "password": "secret123",
+    "scope": "users:list users:read"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('http://localhost/accessToken', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    grant_type: 'password',
+    client_id: 1,
+    client_secret: 'your-client-secret',
+    username: 'john@example.com',
+    password: 'secret123',
+    scope: 'users:list users:read',
+  }),
+});
+const token = await response.json();
+```
+
+</CodeGroup>
+
+## Response
+
+### 200 — Success
+
+<ResponseField name="token_type" type="string">
+  Always `"Bearer"`.
+</ResponseField>
+
+<ResponseField name="expires_in" type="integer">
+  Token lifetime in seconds. Default is `31536000` (1 year).
+</ResponseField>
+
+<ResponseField name="access_token" type="string">
+  The JWT access token. Include this in the `Authorization: Bearer <token>` header for all authenticated requests.
+</ResponseField>
+
+<ResponseField name="refresh_token" type="string">
+  A refresh token that can be used to obtain a new access token without re-authenticating.
+</ResponseField>
+
+```json 200
+{
+  "token_type": "Bearer",
+  "expires_in": 31536000,
+  "access_token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...",
+  "refresh_token": "def50200..."
+}
+```
+
+### 401 — Invalid credentials
+
+```json 401
+{
+  "error": "invalid_credentials",
+  "message": "The user credentials were incorrect."
+}
+```
+
+## Using the token
+
+Include the access token in the `Authorization` header for every protected request:
+
+```bash
+Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9...
+```
+
+<Tip>
+  Request only the scopes your application needs. Narrower scopes reduce the impact of a compromised token.
+</Tip>
